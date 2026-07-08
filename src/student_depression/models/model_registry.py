@@ -2,15 +2,23 @@
 
 from collections.abc import Callable
 
+from imblearn.ensemble import BalancedRandomForestClassifier
 from sklearn.base import ClassifierMixin
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
+from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import (
+    ExtraTreesClassifier,
+    HistGradientBoostingClassifier,
+    RandomForestClassifier,
+)
+from sklearn.linear_model import LogisticRegression, SGDClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer
 from sklearn.tree import DecisionTreeClassifier
+from xgboost import XGBClassifier
 
 from student_depression.config import SETTINGS
 from student_depression.config.loader import ModelSettings
+from student_depression.models.torch_mlp import TorchMLPClassifier
 from student_depression.preprocessing import (
     build_feature_selector,
     build_preprocessor,
@@ -21,9 +29,16 @@ ModelFactory = Callable[..., ClassifierMixin]
 
 # YAML refers to these stable names instead of importing arbitrary Python objects.
 MODEL_REGISTRY: dict[str, ModelFactory] = {
+    "prevalence": DummyClassifier,
     "logistic_regression": LogisticRegression,
+    "sgd_logistic": SGDClassifier,
     "random_forest": RandomForestClassifier,
     "decision_tree": DecisionTreeClassifier,
+    "extra_trees": ExtraTreesClassifier,
+    "balanced_random_forest": BalancedRandomForestClassifier,
+    "hist_gradient_boosting": HistGradientBoostingClassifier,
+    "xgboost": XGBClassifier,
+    "mlp_pytorch": TorchMLPClassifier,
 }
 
 
@@ -46,6 +61,7 @@ def create_model(settings: ModelSettings) -> ClassifierMixin:
 
 def build_model_pipeline(settings: ModelSettings) -> Pipeline:
     """Wrap one classifier in the shared feature and preprocessing pipeline."""
+    feature_selection_k = settings.feature_selection_k or SETTINGS.feature_selection.default_k
     return Pipeline(
         steps=[
             (
@@ -53,7 +69,7 @@ def build_model_pipeline(settings: ModelSettings) -> Pipeline:
                 FunctionTransformer(engineer_features, validate=False),
             ),
             ("preprocessing", build_preprocessor()),
-            ("feature_selection", build_feature_selector()),
+            ("feature_selection", build_feature_selector(k=feature_selection_k)),
             ("model", create_model(settings)),
         ]
     )
